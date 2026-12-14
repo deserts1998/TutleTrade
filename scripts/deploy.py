@@ -159,8 +159,8 @@ def install_tools():
             raise ValueError(f"缺少 {name}；npm 随 Node.js 提供，Git 可用 xcode-select --install 安装")
     if platform.system()=="Darwin":
         release=platform.mac_ver()[0]
-        if int(release.split(".")[0])<14:
-            raise ValueError("锁定依赖安装支持 macOS 14 或以上")
+        if int(release.split(".")[0])<13:
+            raise ValueError("锁定依赖安装支持 macOS 13 或以上")
         if platform.machine() not in {"arm64","x86_64"}:
             raise ValueError("仅支持 Apple Silicon 与 Intel Mac")
     elif platform.system()!="Linux":
