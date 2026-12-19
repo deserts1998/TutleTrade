@@ -4,7 +4,7 @@ export default defineConfig({
   testDir: 'e2e',
   workers: 1,
   use: {
-    baseURL: 'http://127.0.0.1:5173',
+    baseURL: 'http://127.0.0.1:15173',
     launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE },
   },
   webServer: [
@@ -14,9 +14,9 @@ export default defineConfig({
       url: 'http://127.0.0.1:8766/api/health',
     },
     {
-      command: 'npm run dev -- --mode synthetic --host 127.0.0.1 --strictPort',
+      command: 'npm run dev -- --mode synthetic --host 127.0.0.1 --port 15173 --strictPort',
       env: { TUTLE_API_URL: 'http://127.0.0.1:8766' },
-      url: 'http://127.0.0.1:5173',
+      url: 'http://127.0.0.1:15173',
     },
   ],
 })

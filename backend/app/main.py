@@ -31,6 +31,7 @@ from .planning_store import now_utc
 from .operations import logged_daily, router as operations_router
 from .market import SHANGHAI, Adjustment, AKShareProvider, AKShareTencentProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
 from .planning_api import router as planning_router
+from .research.analyzer import router as analyzer_router
 from .research.api import router as research_router
 from .version import APPLICATION_VERSION
 from .risk import Exposure, FeeConfig, RiskConfig, SizeResult, size_position
@@ -228,6 +229,7 @@ app.include_router(planning_router(active_engine, market_service))
 
 app.include_router(lifecycle_router(active_engine, lifecycle_market_service))
 
+app.include_router(analyzer_router(active_engine))
 app.include_router(research_router(active_engine))
 
 app.include_router(operations_router(lambda: engine, active_engine, lifecycle_market_service))
