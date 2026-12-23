@@ -120,6 +120,33 @@ def test_paper_account_scope_and_live_fill_boundary(case):
     assert client.get("/api/positions",headers=h).json()[0]["symbol"]=="600519"
 
 
+def test_paper_account_custom_opening_cash(case):
+    client,*_=case
+    created=client.post("/api/accounts/paper",json={"label":"自定义入金","initial_cash":"123456.78"})
+    assert created.status_code==201,created.text
+    headers={"X-Tutle-Account":created.json()["id"]}
+    summary=client.get("/api/account/summary",headers=headers).json()
+    assert D(summary["cash"])==D("123456.78") and D(summary["equity"])==D("123456.78")
+    assert summary["complete"]
+    flows=client.get("/api/account/cash-flows",headers=headers).json()
+    assert D(flows["balance"])==D("123456.78") and len(flows["items"])==1
+    assert flows["items"][0]["kind"]=="EXPERIMENT_INITIALIZATION"
+    assert D(flows["items"][0]["amount"])==D("123456.78")
+    audit=client.get("/api/audit",headers=headers).json()
+    created_audit=next(row for row in audit if row["action"]=="CREATE_PAPER_ACCOUNT")
+    assert created_audit["detail"]["initial_cash"]=="123456.78"
+    initialize=next(row for row in audit if row["action"]=="INITIALIZE")
+    assert initialize["detail"]["opening_cash"]=="123456.78"
+    assert client.get("/api/diagnostics/reconciliation",headers=headers).json()["status"]=="PASS"
+
+
+def test_paper_account_rejects_invalid_opening_cash(case):
+    client,*_=case
+    for value in (0,"0","-1","bad"):
+        response=client.post("/api/accounts/paper",json={"label":"非法入金","initial_cash":value})
+        assert response.status_code==422,response.text
+
+
 def create_replay(client, **options):
     response=client.post("/api/replays",json={"start":"2026-12-07","end":"2026-12-10","symbols":["600519"],
         "config":{"allow_main_board_assumption":True,"slippage":"0","commission":"0","minimum_commission":"0","stamp":"0","transfer":"0",

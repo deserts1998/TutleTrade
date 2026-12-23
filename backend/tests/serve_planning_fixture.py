@@ -31,8 +31,8 @@ def main():
         # The real application never installs synthetic reference metadata.
         from app import account_scope
         create_paper = account_scope.create_paper
-        def synthetic_paper(default, label):
-            account = create_paper(default, label)
+        def synthetic_paper(default, label, initial_cash="60000"):
+            account = create_paper(default, label, initial_cash)
             selected = account_scope.resolve(default, account["id"])
             with planning_store.write(selected, planning_store.now_utc) as (db, _):
                 seed(db)

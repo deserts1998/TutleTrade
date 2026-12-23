@@ -1,6 +1,7 @@
 """One business database per account; request scope never accepts a database path."""
 from contextvars import ContextVar
 from contextlib import contextmanager
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -93,7 +94,7 @@ def list_accounts(default):
     return result
 
 
-def create_paper(default, label):
+def create_paper(default, label, initial_cash="60000"):
     identity = uuid4().hex
     root = directory(default)
     root.mkdir(mode=0o700, exist_ok=True)
@@ -105,15 +106,17 @@ def create_paper(default, label):
     engine = create_engine(f"sqlite:///{temporary}")
     backend = Path(__file__).resolve().parents[1]
     config = Config(str(backend / "alembic.ini"))
+    opening = format(Decimal(initial_cash), "f")
     try:
         with engine.connect() as conn:
             config.attributes["connection"] = conn
             command.upgrade(config, "head")
-        with store.write(engine, store.now_utc) as (db, now):
+        with store.write(engine, store.now_utc, opening_cash=opening) as (db, now):
             db.get(ResearchScope, 1).kind = "simulation"
             row = db.get(AccountMode, 1)
             row.mode, row.label = "PAPER", label
-            store.audit(db, "CREATE_PAPER_ACCOUNT", "account", 1, {"label": label}, now)
+            store.audit(db, "CREATE_PAPER_ACCOUNT", "account", 1,
+                        {"label": label, "initial_cash": opening}, now)
     except Exception:
         engine.dispose()
         temporary.unlink(missing_ok=True)

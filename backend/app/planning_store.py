@@ -36,13 +36,13 @@ def audit(db, action, entity, identity, detail, now):
     db.add(Audit(action=action, entity=entity, entity_id=str(identity), detail=wire(detail), created_at=now.isoformat()))
 
 
-def initialize(db, now):
+def initialize(db, now, opening_cash=None):
     if db.get(Account, 1) is None:
         from .validation_db import AccountMode
 
         mode = db.get(AccountMode, 1)
         live = mode is not None and mode.mode == "LIVE"
-        opening = "0" if live else "60000"
+        opening = "0" if live else format(Decimal(opening_cash), "f") if opening_cash is not None else "60000"
         db.add(Account(id=1, equity=opening, cash=opening, frozen="0", peak=opening, complete=not live, positions=[]))
         db.flush()
         if not live:
@@ -79,12 +79,12 @@ def expiry(db, now):
 
 
 @contextmanager
-def write(engine, clock=now_utc):
+def write(engine, clock=now_utc, opening_cash=None):
     with Session(engine) as db:
         # SQLite serializes writers before any balances or plan revision are read.
         db.execute(text("BEGIN IMMEDIATE"))
         now = clock()
-        initialize(db, now)
+        initialize(db, now, opening_cash)
         expiry(db, now)
         yield db, now
         db.commit()

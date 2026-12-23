@@ -12,11 +12,14 @@ async function screenshot(page:Page,name:string) {
 test('create and switch a paper account, post and close a trade, then restore an isolated backup',async({page})=>{
   await page.goto('/#diagnostics')
   await page.getByLabel('模拟账户名称').fill('浏览器验收模拟账户')
+  await page.getByLabel('初始总金额（元）').fill('88000')
   await page.getByRole('button',{name:'创建 PAPER 账户'}).click()
   await page.getByRole('button',{name:'切换到此账户'}).click()
   await expect(page.getByText('PAPER · 实时模拟',{exact:true}).first()).toBeVisible()
   const accountId=await page.evaluate(()=>localStorage.getItem('tutle-account-selection'))
   expect(accountId).toMatch(/^[a-f0-9]{32}$/)
+  await page.getByRole('link',{name:'账户总览',exact:true}).click()
+  await expect(page.getByText('¥88,000.00',{exact:true}).first()).toBeVisible()
   const headers={'X-Tutle-Account':String(accountId)}
   await page.getByRole('link',{name:'交易计划',exact:true}).click()
   await page.getByLabel('股票代码').fill('600519')

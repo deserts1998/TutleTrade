@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 import os
 import platform
 from uuid import uuid4
@@ -20,13 +21,14 @@ from .local_backup import auto_after_snapshot, managed_root
 from .lifecycle_db import DailySnapshot, RiskEvent
 from .market import MAIN_BOARD, SHANGHAI, Adjustment, MarketError
 from .planning_db import WatchItem
-from .planning_types import StrictModel
+from .planning_types import Positive, StrictModel
 from .reconciliation import reconcile
 from .validation_db import BackupRecord, JobRun, ReplaySession
 
 
 class CreatePaper(StrictModel):
     label: str = Field(min_length=1,max_length=60)
+    initial_cash: Positive = Decimal("60000")
 
 
 class ReplayCommand(StrictModel):
@@ -82,7 +84,7 @@ def router(get_default,get_engine,get_market):
 
     @api.post("/accounts/paper",status_code=201)
     def create_paper(body:CreatePaper):
-        return scope.create_paper(get_default(),body.label)
+        return scope.create_paper(get_default(),body.label,body.initial_cash)
 
     @api.get("/diagnostics")
     def diagnostics():

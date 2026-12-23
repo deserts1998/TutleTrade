@@ -41,7 +41,7 @@ export function Diagnostics() {
   const backups=useQuery({queryKey:['backups'],queryFn:()=>request<Backup[]>('/diagnostics/backups')})
   const verify=useMutation({mutationFn:()=>request<Proof>('/diagnostics/reconciliation'),onSuccess:setProof})
   const output=useMutation({mutationFn:()=>downloadScoped('/diagnostics/export','tutle-diagnostics.json')})
-  const add=useMutation({mutationFn:(values:{label:string})=>send<Account>('/accounts/paper','POST',values),onSuccess:account=>{
+  const add=useMutation({mutationFn:(values:{label:string;initial_cash:string})=>send<Account>('/accounts/paper','POST',values),onSuccess:account=>{
     setCreated(account.id)
     void cache.invalidateQueries({queryKey:['account-menu']})
   }})
@@ -82,8 +82,12 @@ export function Diagnostics() {
         {add.error && <ErrorNote error={add.error}/>}
         {created && <Alert showIcon type="success" title="PAPER 账户已创建" action={<Button size="small"
           onClick={()=>{localStorage.setItem(ACCOUNT_STORAGE,created);location.reload()}}>切换到此账户</Button>}/>}
-        <Form layout="vertical" onFinish={values=>add.mutate(values)}>
+        <Form layout="vertical" initialValues={{initial_cash:'60000'}} onFinish={values=>add.mutate(values)}>
           <Form.Item name="label" label="模拟账户名称" rules={[{required:true}]}><Input maxLength={60}/></Form.Item>
+          <Form.Item name="initial_cash" label="初始总金额（元）" rules={[{required:true,message:'请输入初始总金额'}]}
+            extra="默认 60000 元；作为该模拟账户的一次性初始入金，创建后不可直接修改。">
+            <InputNumber stringMode min="0.01" step="1000" placeholder="60000" style={{width:'100%'}}/>
+          </Form.Item>
           <Button type="primary" htmlType="submit" loading={add.isPending}>创建 PAPER 账户</Button>
         </Form>
       </Panel>
