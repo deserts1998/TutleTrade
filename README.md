@@ -2,6 +2,8 @@
 
 个人 A 股日线趋势交易研究系统。提供账户总览、行情与观察池、交易计划、成交与持仓账本，以及 Phase 04 研究中心。默认进入 PAPER 模拟账本。腾讯沪深主板日线和新浪交易日历已进行真实接口抽验。
 
+V1.1 候选功能见 [交易收益分布分析器](docs/TRADE_DISTRIBUTION_ANALYZER.md)。
+
 ## macOS 快速安装
 
 准备 Python 3.12、Node.js 24 LTS、npm 和 Git。安装及兼容性详见 [macOS 安装指南](docs/MACOS_INSTALLATION_GUIDE.md)。
@@ -133,7 +135,7 @@ npm run build
 PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
 ```
 
-没有系统 Chromium 时，先执行 `npx playwright install chromium`，然后直接运行 `npm run test:e2e`。测试在 8766 启动独立的合成后端并自动升级临时 SQLite，在 5173 启动带合成标记的前端。请先关闭同端口的开发服务。E2E 无需外部行情。可设置 `TUTLE_SCREENSHOTS=/path/to/output` 保存关键页面截图。普通开发模式默认只绑定回环地址，当前未开放远程访问。
+没有系统 Chromium 时，先执行 `npx playwright install chromium`，然后直接运行 `npm run test:e2e`。测试在 8766 启动独立的合成后端并自动升级临时 SQLite，在 15173 启动带合成标记的前端。请先关闭同端口的开发服务。E2E 无需外部行情。可设置 `TUTLE_SCREENSHOTS=/path/to/output` 保存关键页面截图。普通开发模式默认只绑定回环地址，当前未开放远程访问。
 
 ## Phase 03 账本与 Phase 04 研究
 

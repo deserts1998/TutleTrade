@@ -38,6 +38,25 @@ def main():
                 seed(db)
             return account
         account_scope.create_paper = synthetic_paper
+        @app_main.app.post("/api/test-only/analyzer")
+        def add_research_rows():
+            from datetime import datetime, timedelta, timezone
+            from sqlalchemy.orm import Session
+            from app.lifecycle_db import TradeRecord
+            from tests.test_research import trade
+            from random import Random
+            rng = Random(42)
+            with Session(engine) as db:
+                for i in range(100):
+                    r = rng.choice([-3,-1,-1,-1,-.5,0,.5,1,2,3,4,6])
+                    entry = datetime(2025,1,1,tzinfo=timezone.utc)+timedelta(days=3*i)
+                    row = trade(1000+i, 100*r, "100", buy_amount="1000", sell_amount=str(1010+100*r),
+                                total_fees="10", corporate_cash="0", add_count=0,
+                                opened_at=entry.isoformat(),closed_at=(entry+timedelta(days=2)).isoformat())
+                    db.merge(TradeRecord(id=row["id"],symbol=row["symbol"],status="CLOSED",data=row))
+                db.commit()
+            return {"ok": True}
+
         uvicorn.run(app_main.app, host="127.0.0.1", port=8766, access_log=False)
 
 

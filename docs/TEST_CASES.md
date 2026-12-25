@@ -43,3 +43,7 @@ Phase 05 使用显式合成测试账户与独立文件，包含标准 4 组夹�
 ## Phase 06 候选交付
 
 新增生产交付回归覆盖迁移幂等、LIVE 期初资金、损坏备份、保留周期、缺失交易日及 Git 升级失败回滚。GitHub CI 分别核对 macOS 架构。
+
+## V1.1 分布分析器
+
+后端专项位于 `backend/tests/test_analyzer.py`，浏览器回归位于 `frontend/e2e/zzzz-analyzer.spec.ts`。页面回归使用单独的 TEST 账本。当前 Playwright 前端端口为 15173，后端为 8766。案例与预期见 [V1.1 手工验收清单](V1.1_MANUAL_ACCEPTANCE.md)。

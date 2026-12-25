@@ -6,6 +6,7 @@ import { fixed, money, pct, shares, time } from './format'
 import { Empty, ErrorNote, Header, Loading, Panel } from './ui'
 import type { Series } from './research-chart'
 
+const Analyzer = lazy(() => import("./analyzer"))
 const ResearchChart = lazy(() => import('./research-chart'))
 const TABS = [
   ['summary', '绩效总览'], ['equity', '资金曲线'], ['distribution', 'R 倍数'], ['pyramiding', '加仓研究'],
@@ -176,6 +177,11 @@ function SamplePanel({ data, path }: { data:DataRow;path:string }) {
 }
 
 export function Research() {
+  const [analyzer,show] = useState(false)
+  return analyzer ? <Suspense fallback={<Loading/>}><Analyzer close={()=>show(false)}/></Suspense> : <Overview open={()=>show(true)}/>
+}
+
+function Overview({open}:{open:()=>void}) {
   const [tab,setTab]=useState<Tab>('summary')
   const [filters,setFilters]=useState<Record<string,string>>({})
   const [dimension,setDimension]=useState('entry_strategy')
@@ -192,6 +198,7 @@ export function Research() {
   return <>
     <Header title="研究中心" description="检验交易优势、资金路径和样本可靠性。" action={response && <span className="chip research-scope">{scopes[response.data_completeness.scope]}</span>}/>
     <div className="lifecycle-stack research-workspace">
+      <div><Button type="primary" onClick={open}>交易收益分布分析器</Button></div>
       <Panel title="研究范围" extra={<span className="muted">交易按退出日 · 权益按估值日</span>}>
         <Form layout="vertical" onFinish={setFilters}>
           <div className="form-grid dense-grid">
