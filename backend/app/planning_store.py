@@ -156,5 +156,5 @@ def finalize(db, row, spec, profile, result, now):
     row.revision += 1
     row.validation_snapshot = wire(result)
     row.expires_at = datetime.combine(result["trade_day"], time(15), SHANGHAI).astimezone(UTC).isoformat()
-    db.merge(Reservation(plan_id=row.id, symbol=spec.symbol, industry=result["instrument"].industry,
+    db.merge(Reservation(plan_id=row.id, symbol=spec.symbol, industry=result["instrument"].industry or "未知",
                          cash=str(result["cash_required"]), risk=str(result["risk"])))

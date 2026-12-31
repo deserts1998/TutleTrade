@@ -333,3 +333,19 @@ def test_backup_restore_balances_with_book_journal(case):
         assert db.execute("SELECT count(*) FROM executions").fetchone() == (1,)
     with pytest.raises(FileExistsError):
         copy_book(source, restored)
+
+def test_light_mode_auto_risk_for_unplanned_buy(case):
+    client, *_ = case
+    profile(client, risk_mode="light")
+    payload = fill_payload("light-auto")
+    payload.update(manual_initial_stop=None, manual_n=None)
+    response = client.post("/api/executions", json=payload)
+    assert response.status_code == 201, response.text
+    fill = response.json()
+    assert fill["status"] == "BOOKED"
+    assert fill["violations"] == []
+    assert fill["manual_initial_stop"] is not None and fill["manual_n"] is not None
+    position = detail(client, fill["trade_id"])
+    assert position["status"] == "OPEN" and position["risk_frozen"]
+    assert D(position["initial_stop"]) > 0 and D(position["frozen_r0"]) > 0
+    assert client.get("/api/risk/events").json() == []

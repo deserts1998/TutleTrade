@@ -20,6 +20,7 @@ class StrictModel(BaseModel):
 
 
 class Profile(StrictModel):
+    risk_mode: Literal["light", "strict"] = "light"
     first_risk: Rate = D("0.005")
     symbol_risk: Rate = D("0.01")
     portfolio_risk: Rate = D("0.03")

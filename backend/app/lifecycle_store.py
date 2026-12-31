@@ -374,16 +374,17 @@ def record(db, fact, now, calendar, *, original=None, correction_reason=None):
             root = db.get(BookEvent, original.root_event)
             terms = root.data["plan"]
         warnings = []
+        light = Profile.model_validate(store.profile_row(db).parameters).risk_mode == "light"
         security = store.instrument(db, fact.instrument_id)
         terms.setdefault("entry_reference", {"industry": security.industry, "board": security.board,
                                              "verified_day": security.verified_day})
-        if security.board != "MAIN" or security.verified_day != day or security.status != "TRADING" or not security.actions_clear:
+        if not light and (security.board != "MAIN" or security.verified_day != day or security.status != "TRADING" or not security.actions_clear):
             warnings.append("TRADING_RULES_UNVERIFIED_OR_BLOCKED")
         if fact.side == "BUY" and fact.quantity % 100:
             warnings.append("BUY_LOT_RULE")
         if fact.price % D("0.01"):
             warnings.append("TICK_RULE")
-        if fact.side == "BUY" and (not terms.get("valid_snapshot") or terms.get("trade_day") != day):
+        if not light and fact.side == "BUY" and (not terms.get("valid_snapshot") or terms.get("trade_day") != day):
             warnings.append("UNPLANNED_EXECUTION")
         data = dict(fact=factual, execution_id=row.id, plan=terms, trade_date=day,
                     calendar_confirmed=day in calendar, sellable_on=min((d for d in calendar if d > day), default=None),

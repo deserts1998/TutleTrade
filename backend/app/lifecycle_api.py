@@ -17,6 +17,7 @@ from .local_backup import bundle as deployment_backup, managed_root
 from .lifecycle_types import ActionInput, AddRequest, CashAdjustment, Correction, Fill, Review, StopRequest
 from .market import MAIN_BOARD, SHANGHAI
 from .planning_db import Account, CashEntry, Plan, Reservation
+from .planning_market import automatic_entry_risk
 from .planning_types import Profile
 from .research.equity import unitize_flow
 from .risk import ZERO
@@ -70,9 +71,31 @@ def router(get_engine, get_market):
             raise HTTPException(404, "成交不存在")
         return row
 
+    def light_risk_defaults(fact, market):
+        if fact.side != "BUY" or (fact.manual_initial_stop is not None and fact.manual_n is not None):
+            return fact
+        with Session(get_engine()) as db:
+            profile = Profile.model_validate(store.profile_row(db).parameters)
+            if profile.risk_mode != "light":
+                return fact
+            if fact.plan_id is not None:
+                plan = db.get(Plan, fact.plan_id)
+                snapshot = (plan.validation_snapshot if plan else None) or {}
+                if snapshot.get("valid") and snapshot.get("stop") and (snapshot.get("indicators") or {}).get("atr"):
+                    return fact
+        auto = automatic_entry_risk(market, fact.instrument_id, fact.price, profile)
+        if auto is None:
+            return fact
+        stop, n = auto
+        return fact.model_copy(update={
+            "manual_initial_stop": fact.manual_initial_stop or stop,
+            "manual_n": fact.manual_n or n,
+        })
+
     @api.post("/executions", status_code=201)
     def record(fact: Fill, market=Depends(get_market)):
         calendar = days(market)
+        fact = light_risk_defaults(fact, market)
         with transaction() as (db, now):
             try:
                 fact=classify_fill(db,fact)
@@ -95,6 +118,7 @@ def router(get_engine, get_market):
     @api.post("/executions/{identity}/correct", status_code=201)
     def correct(identity: int, request: Correction, market=Depends(get_market)):
         calendar = days(market)
+        replacement = light_risk_defaults(request.replacement, market)
         with transaction() as (db, now):
             original = execution_row(db, identity)
             root = managed_root()
@@ -103,7 +127,7 @@ def router(get_engine, get_market):
                 # takes a read-only snapshot of the pre-correction committed state.
                 deployment_backup(root, "pre-correction", files=[database_path(get_engine())])
             try:
-                replacement=classify_fill(db,request.replacement)
+                replacement=classify_fill(db,replacement)
             except ValueError as exc:
                 raise HTTPException(409,str(exc)) from exc
             return book_store.record(db, replacement, now, calendar,

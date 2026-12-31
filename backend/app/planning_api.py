@@ -261,7 +261,10 @@ def router(get_engine, get_market):
             })
 
     def version_view(row):
-        return store.fields(row, "id", "previous_id", "parameters", "reason", "created_at")
+        parameters = row.parameters
+        if isinstance(parameters, dict) and "risk_mode" not in parameters:
+            parameters = {**parameters, "risk_mode": "light"}
+        return store.fields(row, "id", "previous_id", "reason", "created_at") | {"parameters": parameters}
 
     @api.get("/risk/profiles")
     def profiles():

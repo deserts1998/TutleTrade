@@ -5,10 +5,10 @@ import { refreshResearch, request, send } from './api'
 import { fixed, money, shares, time } from './format'
 import { eventLabels, executionLabels, shanghaiExecutionTime, shanghaiInput } from './lifecycle-format'
 import type { Execution, ExecutionInput } from './lifecycle-types'
-import type { Plan } from './types'
+import type { Calculation, Plan } from './types'
 import { Empty, ErrorNote, Header, Loading, Panel } from './ui'
 
-type InputValues = Omit<ExecutionInput, 'request_key' | 'execution_time'> & { execution_time: string; correction_reason?: string }
+type InputValues = Omit<ExecutionInput, 'request_key' | 'execution_time'> & { execution_time: string; correction_reason?: string; risk_ratio?: string }
 const clean = (values: InputValues) => Object.fromEntries(Object.entries(values).filter(([, value]) => value != null && value !== ''))
 
 export function ExecutionTable({ items, onEdit }: { items: Execution[]; onEdit?: (item: Execution) => void }) {
@@ -31,14 +31,34 @@ export function Executions() {
   const client = useQueryClient()
   const [form] = Form.useForm<InputValues>()
   const [editing, setEditing] = useState<Execution>()
+  const [calc, setCalc] = useState<Calculation>()
   const [filter, setFilter] = useState('')
   const requestKey = useRef(crypto.randomUUID())
   const fills = useQuery({ queryKey: ['executions', filter], queryFn: () => request<Execution[]>('/executions' + (filter ? '?status=' + filter : '')) })
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => request<Plan[]>('/plans') })
+  const side = Form.useWatch('side', form) ?? 'BUY'
+  const entryCalc = useMutation({
+    mutationFn: async () => {
+      const values = await form.validateFields(['instrument_id', 'price']).catch(() => undefined)
+      if (!values) throw new Error('请先填写成交证券代码和实际成交价格')
+      return send<Calculation>('/plans/calculate', 'POST', {
+        symbol: values.instrument_id,
+        entry: values.price,
+        ...(values.risk_ratio ? { risk_ratio: values.risk_ratio } : {}),
+      })
+    },
+    onSuccess: result => {
+      setCalc(result)
+      if (result.stop) form.setFieldValue('manual_initial_stop', result.stop)
+      const atr = result.indicators?.atr
+      if (atr != null) form.setFieldValue('manual_n', Number(atr).toFixed(8))
+      if (result.shares > 0) form.setFieldValue('quantity', result.shares)
+    },
+  })
   const save = useMutation({
     mutationFn: (values: InputValues) => {
-      const { correction_reason, ...input } = values
-      const fact = { ...clean(input), request_key: requestKey.current, execution_time: shanghaiExecutionTime(input.execution_time) }
+      const { correction_reason, risk_ratio, ...input } = values
+      const fact = { ...clean(input as InputValues), request_key: requestKey.current, execution_time: shanghaiExecutionTime(input.execution_time) }
       return editing ? send<Execution>(`/executions/${editing.execution_id}/correct`, 'POST', {
         replacement: fact, reason: correction_reason,
       }) : send<Execution>('/executions', 'POST', fact)
@@ -47,6 +67,8 @@ export function Executions() {
       refreshResearch(client)
       requestKey.current = crypto.randomUUID()
       setEditing(undefined)
+      setCalc(undefined)
+      entryCalc.reset()
       form.resetFields()
       form.setFieldValue('execution_time', shanghaiInput())
       for (const name of ['executions', 'positions', 'position', 'trades', 'trade', 'plans', 'account', 'ledger', 'portfolio', 'events', 'cash-flows']) {
@@ -57,6 +79,8 @@ export function Executions() {
   function edit(fill: Execution) {
     requestKey.current = crypto.randomUUID()
     save.reset()
+    entryCalc.reset()
+    setCalc(undefined)
     setEditing(fill)
     const base: InputValues = { instrument_id: fill.instrument_id, plan_id: fill.plan_id, broker_execution_id: fill.broker_execution_id,
       side: fill.side, execution_reason: fill.execution_reason, quantity: fill.quantity, price: fill.price,
@@ -69,10 +93,14 @@ export function Executions() {
     setEditing(undefined)
     requestKey.current = crypto.randomUUID()
     save.reset()
+    entryCalc.reset()
+    setCalc(undefined)
     form.resetFields()
   }
+  const blockers = calc?.checks.filter(check => check.status === 'BLOCK').map(check => check.name) ?? []
+  const warnings = calc?.checks.filter(check => check.status === 'WARNING').map(check => check.name) ?? []
   return <>
-    <Header title="成交录入" description="按券商回报登记买卖、实际费用和成交时间。待核对记录会保留原始事实。" />
+    <Header title="成交录入" description="按券商回报登记买卖、实际费用和成交时间。轻量模式可不关联计划，系统自动补算初始止损与 N。" />
     <div className="overview-grid">
       <Panel title={editing ? `更正成交 #${editing.execution_id}` : '券商成交事实'} className="wide">
         {save.error && <ErrorNote error={save.error} />}
@@ -96,6 +124,17 @@ export function Executions() {
             <Form.Item name="source" label="记录来源"><Input /></Form.Item>
             <Form.Item name="execution_reason" label="成交原因" rules={[{ required: true }]}><Input placeholder="首次买入、顺势加仓或退出原因" /></Form.Item>
           </div>
+          {side === 'BUY' && <div className="inline-actions">
+            <Form.Item name="risk_ratio" label="计算用风险比例（留空使用当前配置）" style={{ marginBottom: 0 }}>
+              <InputNumber stringMode min="0" max="1" step="0.001" placeholder="默认" />
+            </Form.Item>
+            <Button onClick={() => entryCalc.mutate()} loading={entryCalc.isPending}>按风险计算止损/股数</Button>
+          </div>}
+          {entryCalc.error && <ErrorNote error={entryCalc.error} />}
+          {calc && <Alert showIcon type={blockers.length ? 'warning' : 'success'}
+            title={`初始止损 ${money(calc.stop)} · 建议 ${shares(calc.shares)} 股`}
+            description={`预计止损亏损 ${money(calc.risk)} · ATR ${fixed(calc.indicators?.atr)}${blockers.length ? ' · 拦截：' + blockers.join('、') : ''}${warnings.length ? ' · 提示：' + warnings.join('、') : ''}`} />}
+          <p className="field-help">轻量模式下无计划买入可留空初始止损/N，提交时系统会按当前配置的 ATR 自动计算；也可先按风险比例计算后修改。</p>
           <Form.Item name="notes" label="成交备注"><Input.TextArea rows={2} /></Form.Item>
           {editing && <Form.Item name="correction_reason" label="更正原因" rules={[{ required: true }]}><Input /></Form.Item>}
           <div className="inline-actions"><Button type="primary" htmlType="submit" loading={save.isPending}>{editing ? '提交冲销与重建' : '登记实际成交'}</Button>

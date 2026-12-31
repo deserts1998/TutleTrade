@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from datetime import date, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from .market import SHANGHAI, Adjustment, BarSnapshot, MarketError, MarketService
-from .risk import atr
+from .planning_types import Profile
+from .risk import RiskConfig, ZERO, atr, initial_stop
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,24 @@ def market_inputs(market: MarketService, symbol: str, trade_day: date) -> Inputs
         )
     except (MarketError, ValueError) as exc:
         return Inputs(None, None, False, f"无法验证行情或交易日历（{type(exc).__name__}）")
+
+
+def automatic_entry_risk(market: MarketService | None, symbol: str, price: Decimal, profile: Profile):
+    if market is None:
+        return None
+    try:
+        now = market.clock().astimezone(SHANGHAI)
+        inputs = market_inputs(market, symbol, now.date())
+        if inputs.snapshot is None:
+            return None
+        metrics = indicators(inputs.snapshot, profile.atr_period, inputs.calendar_days)
+        n = metrics.get("atr")
+        if not n or n <= ZERO:
+            return None
+        stop = initial_stop(price, n, RiskConfig(stop_multiple=profile.stop_multiple))
+        return stop, n.quantize(Decimal("0.00000001"), rounding=ROUND_HALF_UP)
+    except (ValueError, ArithmeticError):
+        return None
 
 
 def indicators(snapshot: BarSnapshot, period: int, calendar_days: tuple[date, ...] = ()) -> dict:

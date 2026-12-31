@@ -39,7 +39,7 @@ def scenario(tmp_path, monkeypatch):
 
 
 def profile(client, **settings):
-    config = Profile(fees=ZERO_FEES, **settings)
+    config = Profile(fees=ZERO_FEES, **({"risk_mode": "strict"} | settings))
     result = client.post("/api/risk/profiles", json={"parameters": config.model_dump(mode="json"), "reason": "Synthetic test"})
     assert result.status_code == 201, result.text
     return result.json()
@@ -133,13 +133,40 @@ def test_invalid_inputs_never_reserve(scenario, scenario_type, blocked_check):
     assert D(account(client)["reserved"]) == 0
 
 
+def test_light_mode_plan_warns_instead_of_blocking(scenario):
+    client, engine, _, now = scenario
+    profile(client, risk_mode="light", first_risk=D("0.01"), symbol_risk=D("0.001"))
+    with planning_store.write(engine, lambda: now[0]) as (db, _):
+        instrument = db.get(Instrument, "600519")
+        instrument.status = "SUSPENDED"
+        instrument.industry = None
+        db.get(Account, 1).complete = False
+    calculation = client.post("/api/plans/calculate", json=SPEC).json()
+    assert calculation["valid"] and calculation["shares"] > 0
+    statuses = {check["name"]: check["status"] for check in calculation["checks"]}
+    assert statuses["交易状态"] == "WARNING"
+    assert statuses["行业数据"] == "WARNING"
+    assert statuses["账户数据完整性"] == "WARNING"
+    assert statuses["单标的成本风险"] == "WARNING"
+    plan = draft(client)
+    response = confirm(client, plan)
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "VALIDATED"
+
+
+def test_light_mode_is_default_for_new_profile(scenario):
+    client, *_ = scenario
+    profiles = client.get("/api/risk/profiles").json()
+    assert profiles[0]["parameters"].get("risk_mode", "light") == "light"
+
+
 def test_lot_fees_slippage_and_turtle_caps(scenario):
     client, _, _, _ = scenario
     profile(client)
     base = client.post("/api/plans/calculate", json=SPEC).json()
     assert client.post("/api/plans/calculate", json=SPEC | {"risk_ratio": "0.001"}).json()["shares"] == 0
     assert client.post("/api/plans/calculate", json=SPEC | {"mode": "turtle"}).json()["shares"] == 200
-    params = Profile(fees=replace(FeeConfig(), slippage=D("0.001")))
+    params = Profile(fees=replace(FeeConfig(), slippage=D("0.001")), risk_mode="strict")
     assert client.post("/api/risk/profiles", json={"parameters": params.model_dump(mode="json"), "reason": "fees"}).status_code == 201
     fee = client.post("/api/plans/calculate", json=SPEC).json()
     assert D(fee["risk"]) > D(base["risk"])

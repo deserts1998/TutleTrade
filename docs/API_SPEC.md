@@ -29,7 +29,7 @@
 | GET, POST /api/risk/profiles | 查询版本或提交含 parameters 和 reason 的新版本 |
 | GET /api/audit | 最近 100 条关键操作审计 |
 
-Phase 01 路径继续有效。日期输入为 YYYY-MM-DD，金额、报价、比例用 Decimal 字符串。计划输入字段包括 symbol、entry、trade_day、risk_ratio、mode（fixed 或 turtle）、stop_multiple、add_interval、max_units、strategy、entry_reason、exit_rule、target。确认要求任一校验均未 BLOCK。被风控拦截的确认或编辑返回 HTTP 409 和 detail.calculation；修订冲突返回 409。计划不得通过 API 改为成交状态。
+Phase 01 路径继续有效。日期输入为 YYYY-MM-DD，金额、报价、比例用 Decimal 字符串。计划输入字段包括 symbol、entry、trade_day、risk_ratio、mode（fixed 或 turtle）、stop_multiple、add_interval、max_units、strategy、entry_reason、exit_rule、target。风险配置 `parameters.risk_mode` 支持 `light`（默认）与 `strict`；轻量模式下部分数据与风险上限校验返回 WARNING 而非 BLOCK，成交买入在未填写 manual_initial_stop/manual_n 时可由后端按 ATR 自动补算。严格模式确认要求任一校验均未 BLOCK。被风控拦截的确认或编辑返回 HTTP 409 和 detail.calculation；修订冲突返回 409。计划不得通过 API 改为成交状态。
 
 ## Phase 03 / 04
 

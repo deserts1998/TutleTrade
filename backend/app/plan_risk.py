@@ -163,6 +163,7 @@ def calculate(spec: PlanSpec, ledger: Ledger, profile: Profile, security: Securi
                   and security.exchange == ("SH" if spec.symbol.startswith("60") else "SZ"))
     profile_limit = profile.first_risk
     ratio = profile_limit if spec.risk_ratio is None else spec.risk_ratio
+    light = profile.risk_mode == "light"
     requested_units = spec.max_units or profile.max_units
     risk_budget = max(ZERO, ledger.equity * ratio)
     exposure = ledger.exposure(spec.symbol, security.industry)
@@ -196,9 +197,12 @@ def calculate(spec: PlanSpec, ledger: Ledger, profile: Profile, security: Securi
         "market_fresh": fresh, "indicators": metrics, "equity": ledger.equity, "available_cash": ledger.available,
         "risk_budget": risk_budget, "shares": 0, "checks": checks, "add_path": [], "limiting_factors": [],
     }
-    config = RiskConfig(first_risk=ratio, symbol_risk=profile.symbol_risk, portfolio_risk=profile.portfolio_risk,
-                        industry_risk=profile.industry_risk, symbol_capital=profile.symbol_capital,
-                        total_capital=profile.total_capital, stop_multiple=spec.stop_multiple or profile.stop_multiple)
+    config = RiskConfig(first_risk=ratio, symbol_risk=D("1") if light else profile.symbol_risk,
+                        portfolio_risk=D("1") if light else profile.portfolio_risk,
+                        industry_risk=D("1") if light else profile.industry_risk,
+                        symbol_capital=D("1") if light else profile.symbol_capital,
+                        total_capital=D("1") if light else profile.total_capital,
+                        stop_multiple=spec.stop_multiple or profile.stop_multiple)
     first = None
     if n is not None and ledger.equity > ZERO:
         try:
@@ -211,7 +215,7 @@ def calculate(spec: PlanSpec, ledger: Ledger, profile: Profile, security: Securi
     costs = exposure_checks(ledger, exposure, profile, cash=first.cash_required if first else ZERO,
                             cost_risk=first.planned_risk if first else ZERO, open_risk=first.planned_risk if first else ZERO,
                             budget=risk_budget)
-    if first is None or not security.industry or not ledger.complete:
+    if first is None or (not light and (not security.industry or not ledger.complete)):
         costs = [check.model_copy(update={"status": "BLOCK", "reason": "缺少验证所需的数据"})
                  if first is None or not ledger.complete or check.name == "行业风险" else check for check in costs]
     checks.extend(costs)
@@ -240,5 +244,10 @@ def calculate(spec: PlanSpec, ledger: Ledger, profile: Profile, security: Securi
         if first.shares and not blocked(checks):
             result["add_path"] = add_path(spec=spec, profile=profile, config=config, ledger=ledger,
                                           exposure=exposure, first=first, n=n, budget=risk_budget)
+    if light:
+        soft = {"交易状态", "板块交易权限", "公司行为", "账户数据完整性", "行业数据", "账户回撤限制",
+                "单笔风险", "单标的成本风险", "单标的资金占比", "行业风险", "组合开放风险", "账户资金使用率"}
+        checks[:] = [check.model_copy(update={"status": "WARNING", "reason": "轻量模式仅提示：" + check.reason})
+                     if check.name in soft and check.status == "BLOCK" else check for check in checks]
     result["valid"] = not blocked(checks)
     return result
